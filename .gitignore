@@ -17,4 +17,5 @@ __pycache__/
 data/
 models/
 structure.md
+phases.md
 technical.md
