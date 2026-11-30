@@ -1,0 +1,58 @@
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/Langa2007/forex-signal-platform/internal/api"
+	"github.com/Langa2007/forex-signal-platform/internal/market"
+	"github.com/Langa2007/forex-signal-platform/internal/store"
+)
+
+func main() {
+	addr := env("API_ADDR", ":8080")
+	var provider market.Provider
+	switch strings.ToLower(env("DATA_PROVIDER", "twelvedata")) {
+	case "oanda":
+		provider = market.NewOANDA(os.Getenv("OANDA_API_KEY"), os.Getenv("OANDA_ENVIRONMENT"), os.Getenv("OANDA_ACCOUNT_ID"))
+	default:
+		provider = market.NewTwelveData(os.Getenv("TWELVEDATA_API_KEY"))
+	}
+
+	var repository store.Repository = store.NewMemory()
+	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
+		if pg, err := store.NewPostgres(context.Background(), dsn); err == nil {
+			repository = pg
+			log.Println("PostgreSQL persistence enabled")
+		} else {
+			log.Printf("PostgreSQL unavailable; using memory store: %v", err)
+		}
+	}
+	handler := api.New(provider, repository)
+	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		log.Printf("API listening on %s", addr)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("server: %v", err)
+		}
+	}()
+	<-ctx.Done()
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = server.Shutdown(shutdown)
+}
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

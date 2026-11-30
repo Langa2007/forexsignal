@@ -1,0 +1,20 @@
+# secrets
+.env
+.env.*
+!.env.example
+# Go
+/bin/
+*.out
+# JS
+web/node_modules/
+web/dist/
+# Python
+.python/
+.venv/
+__pycache__/
+*.pyc
+# data
+data/
+models/
+structure.md
+technical.md

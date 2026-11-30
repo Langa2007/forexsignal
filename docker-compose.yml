@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: forex
+      POSTGRES_USER: forex
+      POSTGRES_PASSWORD: forex_dev_password
+    ports: ["5433:5432"]
+    volumes: ["forex_pg:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forex -d forex"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  api:
+    build: .
+    env_file: .env
+    environment:
+      API_ADDR: :8080
+      DATABASE_URL: postgres://forex:forex_dev_password@db:5432/forex?sslmode=disable
+    ports: ["8080:8080"]
+    depends_on:
+      db: {condition: service_healthy}
+  web:
+    build: ./web
+    ports: ["3000:3000"]
+    environment:
+      VITE_API_BASE: http://localhost:8080
+    depends_on: [api]
+volumes:
+  forex_pg:
