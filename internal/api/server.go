@@ -13,11 +13,10 @@ import (
 type Server struct {
 	provider market.Provider
 	repo     store.Repository
-	demo     market.Provider
 }
 
 func New(p market.Provider, r store.Repository) http.Handler {
-	s := &Server{provider: p, repo: r, demo: market.Demo{}}
+	s := &Server{provider: p, repo: r}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/markets", s.markets)
@@ -31,10 +30,18 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	write(w, 200, map[string]any{"status": "ok", "time": time.Now().UTC()})
 }
 func (s *Server) markets(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, []string{"EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD", "EUR/GBP", "USD/CHF", "NZD/USD"})
+	// Major pairs reliably available on Alpha Vantage and TwelveData free tiers.
+	write(w, 200, []string{
+		"EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
+		"EUR/GBP", "USD/CHF", "NZD/USD", "EUR/JPY", "GBP/JPY",
+		"USD/ZAR", "EUR/ZAR",
+	})
 }
 func (s *Server) providers(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"selected": s.provider.Name(), "configured": s.provider.Configured(), "fallback": "demo (synthetic; not tradable)"})
+	write(w, 200, map[string]any{
+		"active":     s.provider.Name(),
+		"configured": s.provider.Configured(),
+	})
 }
 func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	symbol := r.URL.Query().Get("symbol")
@@ -49,19 +56,18 @@ func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	if n < 1 || n > 500 {
 		n = 200
 	}
-	p := s.provider
-	source := p.Name()
-	cs, err := p.Candles(symbol, tf, n)
-	if err != nil {
-		p = s.demo
-		source = "demo"
-		cs, err = p.Candles(symbol, tf, n)
-	}
+	cs, err := s.provider.Candles(symbol, tf, n)
 	if err != nil {
 		writeError(w, 502, err.Error())
 		return
 	}
-	write(w, 200, map[string]any{"symbol": symbol, "timeframe": tf, "source": source, "synthetic": source == "demo", "candles": cs})
+	write(w, 200, map[string]any{
+		"symbol":    symbol,
+		"timeframe": tf,
+		"source":    s.provider.Name(),
+		"synthetic": false,
+		"candles":   cs,
+	})
 }
 func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 	symbol := r.URL.Query().Get("symbol")
@@ -77,35 +83,23 @@ func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 		tf = "15m"
 	}
 	cs, err := s.provider.Candles(symbol, tf, 200)
-	source := s.provider.Name()
 	if err != nil {
-		cs, err = s.demo.Candles(symbol, tf, 200)
-		source = "demo"
-	}
-	if err != nil {
-		writeError(w, 502, err.Error())
+		writeError(w, 502, "market data unavailable: "+err.Error())
 		return
 	}
 	q, _ := s.provider.Quote(symbol)
-	if source == "demo" {
-		q, _ = s.demo.Quote(symbol)
-	}
-	sig, err := analysis.Generate(symbol, strategy, tf, source, cs, q)
+	sig, err := analysis.Generate(symbol, strategy, tf, s.provider.Name(), cs, q)
 	if err != nil {
 		writeError(w, 400, err.Error())
 		return
 	}
-	if source == "demo" {
-		sig.Status = "demo_only"
-		sig.Confidence = 0.5
-	}
-	// Reject stale provider candles instead of presenting them as actionable analysis.
-	if source != "demo" && time.Since(sig.DataTimestamp) > staleLimit(tf) {
+	// Reject stale candles — no signal is better than a wrong signal.
+	if time.Since(sig.DataTimestamp) > staleLimit(tf) {
 		sig.Direction = "NO_TRADE"
-		sig.Confidence = 0.5
+		sig.Confidence = 0
 		sig.Status = "stale_data"
-		sig.Entry, sig.StopLoss, sig.TakeProfit, sig.RiskReward = sig.Entry, sig.Entry, sig.Entry, 0
-		sig.Reasons = append(sig.Reasons, "latest provider candle is stale; wait for fresh market data")
+		sig.StopLoss, sig.TakeProfit, sig.RiskReward = sig.Entry, sig.Entry, 0
+		sig.Reasons = append(sig.Reasons, "latest candle is stale; wait for a fresh market feed")
 	}
 	_ = s.repo.SaveSignal(r.Context(), sig)
 	write(w, 200, sig)

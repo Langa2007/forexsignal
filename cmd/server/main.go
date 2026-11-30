@@ -17,13 +17,24 @@ import (
 
 func main() {
 	addr := env("API_ADDR", ":8080")
-	var provider market.Provider
-	switch strings.ToLower(env("DATA_PROVIDER", "twelvedata")) {
+
+	// Build a provider chain: each real provider is tried in order.
+	// DATA_PROVIDER controls which one is listed first (highest priority).
+	// All configured providers participate as fallbacks — no synthetic demo data.
+	av := market.NewAlphaVantage(os.Getenv("ALPHAVANTAGE_API_KEY"))
+	td := market.NewTwelveData(os.Getenv("TWELVEDATA_API_KEY"))
+	oa := market.NewOANDA(os.Getenv("OANDA_API_KEY"), os.Getenv("OANDA_ENVIRONMENT"), os.Getenv("OANDA_ACCOUNT_ID"))
+
+	var chain []market.Provider
+	switch strings.ToLower(env("DATA_PROVIDER", "alphavantage")) {
 	case "oanda":
-		provider = market.NewOANDA(os.Getenv("OANDA_API_KEY"), os.Getenv("OANDA_ENVIRONMENT"), os.Getenv("OANDA_ACCOUNT_ID"))
-	default:
-		provider = market.NewTwelveData(os.Getenv("TWELVEDATA_API_KEY"))
+		chain = []market.Provider{oa, td, av}
+	case "twelvedata":
+		chain = []market.Provider{td, av}
+	default: // alphavantage (globally accessible, no geo-restrictions)
+		chain = []market.Provider{av, td}
 	}
+	provider := market.NewChain(chain...)
 
 	var repository store.Repository = store.NewMemory()
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
