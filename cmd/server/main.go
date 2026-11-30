@@ -21,18 +21,23 @@ func main() {
 	// Build a provider chain: each real provider is tried in order.
 	// DATA_PROVIDER controls which one is listed first (highest priority).
 	// All configured providers participate as fallbacks — no synthetic demo data.
+	//
+	// Free-tier notes:
+	//   - TwelveData:   800 req/day, full intraday OHLCV  ← recommended default
+	//   - AlphaVantage: 25 req/day, intraday = premium only (free tier: daily only)
+	//   - OANDA:        geo-restricted (not available in Kenya)
 	av := market.NewAlphaVantage(os.Getenv("ALPHAVANTAGE_API_KEY"))
 	td := market.NewTwelveData(os.Getenv("TWELVEDATA_API_KEY"))
 	oa := market.NewOANDA(os.Getenv("OANDA_API_KEY"), os.Getenv("OANDA_ENVIRONMENT"), os.Getenv("OANDA_ACCOUNT_ID"))
 
 	var chain []market.Provider
-	switch strings.ToLower(env("DATA_PROVIDER", "alphavantage")) {
+	switch strings.ToLower(env("DATA_PROVIDER", "twelvedata")) {
 	case "oanda":
 		chain = []market.Provider{oa, td, av}
-	case "twelvedata":
-		chain = []market.Provider{td, av}
-	default: // alphavantage (globally accessible, no geo-restrictions)
+	case "alphavantage":
 		chain = []market.Provider{av, td}
+	default: // twelvedata — full intraday, 800 req/day free
+		chain = []market.Provider{td, av}
 	}
 	provider := market.NewChain(chain...)
 

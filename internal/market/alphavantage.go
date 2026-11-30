@@ -177,24 +177,20 @@ func (p *AlphaVantage) Quote(symbol string) (Quote, error) {
 
 // avParams maps our internal timeframe codes to Alpha Vantage API parameters.
 // Returns (function, interval, isDaily).
+//
+// NOTE: FX_INTRADAY is a premium endpoint on Alpha Vantage's free tier.
+// Only FX_DAILY and FX_WEEKLY are available without a paid subscription.
+// For intraday timeframes we return an empty fn so the caller (Chain) skips
+// this provider and falls through to TwelveData or another intraday source.
 func avParams(tf string) (fn, interval string, daily bool) {
 	switch tf {
-	case "1m":
-		return "FX_INTRADAY", "1min", false
-	case "5m":
-		return "FX_INTRADAY", "5min", false
-	case "15m":
-		return "FX_INTRADAY", "15min", false
-	case "30m":
-		return "FX_INTRADAY", "30min", false
-	case "1h":
-		return "FX_INTRADAY", "60min", false
-	case "4h":
-		// AV free tier has no native 4h; we fetch 1h and downsample.
-		return "FX_INTRADAY", "60min", false
 	case "1d":
 		return "FX_DAILY", "", true
+	case "1w":
+		return "FX_WEEKLY", "", true
 	default:
+		// 1m, 5m, 15m, 30m, 1h, 4h — all require premium FX_INTRADAY.
+		// Return empty fn so Candles() returns an error and the chain continues.
 		return "", "", false
 	}
 }

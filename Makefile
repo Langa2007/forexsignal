@@ -11,9 +11,9 @@ setup:
 	go mod download
 	cd web && npm install
 
-# Start only the Go backend
+# Start only the Go backend (loads .env automatically)
 backend:
-	go run ./cmd/server
+	@if [ -f .env ]; then export $$(grep -v '^\s*#' .env | grep -v '^\s*$$' | xargs) 2>/dev/null; fi; go run ./cmd/server
 
 # Start only the frontend
 frontend:
