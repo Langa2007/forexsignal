@@ -16,9 +16,10 @@ import (
 // free-tier FX endpoints (globally accessible, no OANDA geo-restrictions).
 //
 // Intervals supported by the free tier:
-//   1min · 5min · 15min · 30min · 60min  → FX_INTRADAY
-//   daily                                → FX_DAILY
-//   weekly                               → FX_WEEKLY
+//
+//	1min · 5min · 15min · 30min · 60min  → FX_INTRADAY
+//	daily                                → FX_DAILY
+//	weekly                               → FX_WEEKLY
 type AlphaVantage struct {
 	key    string
 	client *http.Client
@@ -51,11 +52,11 @@ func (p *AlphaVantage) Candles(symbol, timeframe string, limit int) ([]Candle, e
 	}
 
 	params := url.Values{
-		"function":   {fn},
+		"function":    {fn},
 		"from_symbol": {from},
-		"to_symbol":  {to},
-		"apikey":     {p.key},
-		"outputsize": {"full"},
+		"to_symbol":   {to},
+		"apikey":      {p.key},
+		"outputsize":  {"full"},
 	}
 	if !daily {
 		params.Set("interval", interval)
