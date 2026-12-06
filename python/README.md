@@ -10,10 +10,12 @@ source .venv/bin/activate
 pip install -r python/requirements.txt
 ```
 
-Export candles for a **single pair and timeframe** to CSV with columns `time,open,high,low,close,volume`. The trained model is restricted to that pair/timeframe; train a separate model for each combination you intend to use.
+Download candles for a **single pair and timeframe** from Twelve Data (up to 5,000 per request), or supply your own OHLCV CSV. The trained model is restricted to that pair/timeframe; train a separate model for each combination you intend to use.
 
 ```bash
-python python/dataset.py --input candles.csv --output python/features.csv
+python python/fetch_dataset.py --symbol EUR/USD --timeframe 15m --count 5000 \
+  --output python/candles_EURUSD_15m.csv
+python python/dataset.py --input python/candles_EURUSD_15m.csv --output python/features.csv
 python python/train.py --input python/features.csv --symbol EUR/USD --timeframe 15m \
   --epochs 30 --out python/model.pt --json-out python/model.json
 ```

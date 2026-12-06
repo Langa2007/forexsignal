@@ -16,6 +16,8 @@ __pycache__/
 python/model.pt
 python/model.json
 python/features.csv
+python/features_*.csv
+python/candles_*.csv
 # data
 data/
 models/

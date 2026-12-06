@@ -62,7 +62,9 @@ Every prediction includes the model's estimated probability that the next candle
 The Go API requires a trained model artifact for `/api/v1/signals`; without one it returns HTTP 503 rather than silently reverting to indicator rules. The training data must represent one pair and timeframe, and the API only accepts predictions for that exact combination.
 
 ```bash
-python python/dataset.py --input candles.csv --output python/features.csv
+python python/fetch_dataset.py --symbol EUR/USD --timeframe 15m --count 5000 \
+  --output python/candles_EURUSD_15m.csv
+python python/dataset.py --input python/candles_EURUSD_15m.csv --output python/features.csv
 python python/train.py --input python/features.csv --symbol EUR/USD --timeframe 15m \
   --out python/model.pt --json-out python/model.json
 # Set MODEL_PATH=python/model.json, then start/restart the API.
