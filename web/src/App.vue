@@ -24,7 +24,7 @@ const directionClass = computed(() => {
   return 'neutral'
 })
 const isJPY = computed(() => symbol.value.includes('JPY'))
-const decimals = computed(() => isJPY.value ? 3 : symbol.value === 'XAU/USD' ? 2 : 5)
+const decimals = computed(() => isJPY.value ? 3 : symbol.value === 'XAU/USD' ? 3 : 5)
 const fmt = n => Number(n || 0).toFixed(decimals.value)
 
 const lastCandle  = computed(() => candles.value.length ? candles.value[candles.value.length - 1] : null)
@@ -74,15 +74,32 @@ async function refresh() {
   loading.value = true
   error.value = ''
   try {
-    const [m, s, h] = await Promise.all([
+    const results = await Promise.allSettled([
       request(`/api/v1/market?symbol=${encodeURIComponent(symbol.value)}&timeframe=${timeframe.value}&limit=120`),
       request(`/api/v1/signals?symbol=${encodeURIComponent(symbol.value)}&timeframe=${timeframe.value}`),
       request('/api/v1/signals/latest?limit=14'),
     ])
-    candles.value = m.candles || []
-    source.value  = m.source || ''
-    signal.value  = s
-    history.value = h || []
+    const failures = []
+    if (results[0].status === 'fulfilled') {
+      candles.value = results[0].value.candles || []
+      source.value = results[0].value.source || ''
+    } else {
+      candles.value = []
+      source.value = ''
+      failures.push(`Market data: ${results[0].reason.message}`)
+    }
+    if (results[1].status === 'fulfilled') {
+      signal.value = results[1].value
+    } else {
+      signal.value = null
+      failures.push(`Prediction: ${results[1].reason.message}`)
+    }
+    if (results[2].status === 'fulfilled') {
+      history.value = results[2].value || []
+    } else {
+      failures.push(`History: ${results[2].reason.message}`)
+    }
+    error.value = failures.join(' · ')
   } catch (e) {
     error.value = e.message
   } finally {
@@ -150,7 +167,7 @@ onUnmounted(() => clearInterval(pollTimer))
         </select>
       </label>
       <div class="price-block">
-        <small>LAST CLOSE</small>
+        <small>LAST CLOSE <span v-if="lastCandle">· {{ new Date(lastCandle.time).toLocaleString() }}</span></small>
         <strong class="price-val">{{ lastPrice }}</strong>
         <span v-if="candleChange" class="price-chg" :class="candleChange.up ? 'up' : 'down'">
           {{ candleChange.up ? '▲' : '▼' }} {{ candleChange.pct }}%

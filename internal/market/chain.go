@@ -1,6 +1,9 @@
 package market
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // Chain tries each provider in order and returns the first success.
 // It never falls back to synthetic/demo data — all providers must be real.
@@ -33,25 +36,29 @@ func (c *Chain) Configured() bool {
 }
 
 func (c *Chain) Candles(symbol, timeframe string, limit int) ([]Candle, error) {
-	var last error
+	var failures []error
 	for _, p := range c.providers {
 		if !p.Configured() {
 			continue
 		}
 		cs, err := p.Candles(symbol, timeframe, limit)
-		if err == nil && len(cs) > 0 {
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", p.Name(), err))
+			continue
+		}
+		if len(cs) > 0 {
 			return cs, nil
 		}
-		last = err
+		failures = append(failures, fmt.Errorf("%s: returned no candles", p.Name()))
 	}
-	if last != nil {
-		return nil, fmt.Errorf("all providers failed; last error: %w", last)
+	if len(failures) > 0 {
+		return nil, fmt.Errorf("all providers failed: %w", errors.Join(failures...))
 	}
 	return nil, fmt.Errorf("no configured provider could return data for %s %s", symbol, timeframe)
 }
 
 func (c *Chain) Quote(symbol string) (Quote, error) {
-	var last error
+	var failures []error
 	for _, p := range c.providers {
 		if !p.Configured() {
 			continue
@@ -60,10 +67,10 @@ func (c *Chain) Quote(symbol string) (Quote, error) {
 		if err == nil {
 			return q, nil
 		}
-		last = err
+		failures = append(failures, fmt.Errorf("%s: %w", p.Name(), err))
 	}
-	if last != nil {
-		return Quote{}, fmt.Errorf("all providers failed for quote %s; last error: %w", symbol, last)
+	if len(failures) > 0 {
+		return Quote{}, fmt.Errorf("all providers failed for quote %s: %w", symbol, errors.Join(failures...))
 	}
 	return Quote{}, fmt.Errorf("no configured provider available for quote %s", symbol)
 }

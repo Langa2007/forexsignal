@@ -7,6 +7,12 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 # ── Load .env ─────────────────────────────────────────────────────────────
+if [[ -f ".env" ]]; then
+    echo "Loading .env..."
+    while IFS= read -r line || [[ -n "${line:-}" ]]; do
+        # Skip comments and blank lines
+        [[ "$line" =~ ^[[:space:]]*# ]] && continue
+        [[ -z "${line//[[:space:]]/}" ]] && continue
         # Only export valid KEY=VALUE pairs
         if [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
             export "$line"

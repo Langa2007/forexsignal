@@ -62,6 +62,7 @@ func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	}
 	cs, err := s.provider.Candles(symbol, tf, n)
 	if err != nil {
+		log.Printf("market data unavailable for %s %s: %v", symbol, tf, err)
 		writeError(w, 502, err.Error())
 		return
 	}
@@ -90,6 +91,7 @@ func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 	}
 	cs, err := s.provider.Candles(symbol, tf, 200)
 	if err != nil {
+		log.Printf("signal market data unavailable for %s %s: %v", symbol, tf, err)
 		writeError(w, 502, "market data unavailable: "+err.Error())
 		return
 	}
