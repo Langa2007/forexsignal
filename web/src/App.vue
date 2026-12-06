@@ -4,7 +4,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 const API = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
 // State
-const symbol    = ref('EUR/USD')
+const symbol    = ref('XAU/USD')
 const timeframe = ref('15m')
 const signal    = ref(null)
 const candles   = ref([])
@@ -28,17 +28,31 @@ const decimals = computed(() => isJPY.value ? 3 : symbol.value === 'XAU/USD' ? 3
 const fmt = n => Number(n || 0).toFixed(decimals.value)
 
 const lastCandle  = computed(() => candles.value.length ? candles.value[candles.value.length - 1] : null)
-const lastPrice   = computed(() => lastCandle.value ? fmt(lastCandle.value.close) : '—')
+const displayedPrice = computed(() => {
+  const quote = signal.value?.current_price
+  return Number.isFinite(quote) && quote > 0 ? quote : lastCandle.value?.close
+})
+const lastPrice = computed(() => displayedPrice.value ? fmt(displayedPrice.value) : '—')
+const displayedPriceTimestamp = computed(() => signal.value?.current_price_timestamp || lastCandle.value?.time)
 const candleChange = computed(() => {
-  if (!lastCandle.value) return null
-  const pct = ((lastCandle.value.close - lastCandle.value.open) / lastCandle.value.open) * 100
-  return { pct: pct.toFixed(2), up: pct >= 0 }
+  if (!lastCandle.value || !displayedPrice.value) return null
+  const pct = ((displayedPrice.value - lastCandle.value.open) / lastCandle.value.open) * 100
+  return { pct: pct.toFixed(symbol.value === 'XAU/USD' ? 3 : 2), up: pct >= 0 }
 })
 
 const chartCandles = computed(() => candles.value.slice(-64))
 const chartMin = computed(() => chartCandles.value.length ? Math.min(...chartCandles.value.map(x => x.low)) : 0)
 const chartMax = computed(() => chartCandles.value.length ? Math.max(...chartCandles.value.map(x => x.high)) : 1)
 const chartSpan = computed(() => Math.max(chartMax.value - chartMin.value, 0.000001))
+const chartY = price => ((chartMax.value - price) / chartSpan.value) * 100
+const wickStyle = candle => {
+  const top = chartY(candle.high)
+  return { top: `${top}%`, height: `${Math.max(chartY(candle.low) - top, 1)}%` }
+}
+const bodyStyle = candle => {
+  const top = chartY(Math.max(candle.open, candle.close))
+  return { top: `${top}%`, height: `${Math.max(Math.abs(chartY(candle.open) - chartY(candle.close)), 1)}%` }
+}
 
 const confidencePct = computed(() => Math.round((signal.value?.predicted_up_probability || 0) * 100))
 const signalStatus = computed(() => {
@@ -167,7 +181,10 @@ onUnmounted(() => clearInterval(pollTimer))
         </select>
       </label>
       <div class="price-block">
-        <small>LAST CLOSE <span v-if="lastCandle">· {{ new Date(lastCandle.time).toLocaleString() }}</span></small>
+        <small>
+          {{ signal?.current_price_is_quote ? 'LIVE QUOTE' : `${timeframe} CANDLE CLOSE` }}
+          <span v-if="displayedPriceTimestamp">· {{ new Date(displayedPriceTimestamp).toLocaleString() }}</span>
+        </small>
         <strong class="price-val">{{ lastPrice }}</strong>
         <span v-if="candleChange" class="price-chg" :class="candleChange.up ? 'up' : 'down'">
           {{ candleChange.up ? '▲' : '▼' }} {{ candleChange.pct }}%
@@ -208,10 +225,10 @@ onUnmounted(() => clearInterval(pollTimer))
         </div>
 
         <div class="levels">
-          <div><small>ENTRY</small><strong>{{ fmt(signal?.entry) }}</strong></div>
-          <div><small>STOP LOSS</small><strong class="sl">{{ fmt(signal?.stop_loss) }}</strong></div>
-          <div><small>TAKE PROFIT</small><strong class="tp">{{ fmt(signal?.take_profit) }}</strong></div>
-          <div><small>R:R</small><strong>1:{{ Number(signal?.risk_reward_ratio || 0).toFixed(1) }}</strong></div>
+          <div><small>ENTRY</small><strong>{{ signal?.direction === 'NO_TRADE' ? '—' : fmt(signal?.entry) }}</strong></div>
+          <div><small>STOP LOSS</small><strong class="sl">{{ signal?.direction === 'NO_TRADE' ? '—' : fmt(signal?.stop_loss) }}</strong></div>
+          <div><small>TAKE PROFIT</small><strong class="tp">{{ signal?.direction === 'NO_TRADE' ? '—' : fmt(signal?.take_profit) }}</strong></div>
+          <div><small>R:R</small><strong>{{ signal?.direction === 'NO_TRADE' ? '—' : `1:${Number(signal?.risk_reward_ratio || 0).toFixed(1)}` }}</strong></div>
         </div>
 
         <div class="warning">
@@ -237,10 +254,10 @@ onUnmounted(() => clearInterval(pollTimer))
               :key="c.time + i"
               class="bar"
               :class="c.close >= c.open ? 'up' : 'down'"
-              :style="{ height: `${Math.max(8, ((c.high - c.low) / chartSpan) * 100)}%` }"
-              :title="`${new Date(c.time).toLocaleString()} · close ${fmt(c.close)}`"
+              :title="`${new Date(c.time).toLocaleString()} · O ${fmt(c.open)} H ${fmt(c.high)} L ${fmt(c.low)} C ${fmt(c.close)}`"
             >
-              <span :style="{ height: `${Math.max(4, Math.min(80, Math.abs(c.close - c.open) / chartSpan * 100))}%` }"></span>
+              <span class="wick" :style="wickStyle(c)"></span>
+              <span class="candle-body" :style="bodyStyle(c)"></span>
             </div>
           </div>
           <div v-else class="empty">No candle data</div>

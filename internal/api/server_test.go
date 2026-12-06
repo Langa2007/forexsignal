@@ -38,12 +38,22 @@ func TestMarketsIncludesGold(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &symbols); err != nil {
 		t.Fatal(err)
 	}
-	for _, symbol := range symbols {
-		if symbol == "XAU/USD" {
-			return
-		}
+	if len(symbols) == 0 || symbols[0] != "XAU/USD" {
+		t.Fatalf("expected XAU/USD to be the default first market, got %v", symbols)
 	}
-	t.Fatal("XAU/USD is missing from market dropdown symbols")
+}
+
+func TestSignalDefaultsToXAUUSD(t *testing.T) {
+	provider := &testProvider{}
+	handler := New(provider, store.NewMemory(), &analysis.ModelSet{})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/signals?timeframe=15m", nil))
+	if response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("want status %d, got %d", http.StatusUnprocessableEntity, response.Code)
+	}
+	if !strings.Contains(response.Body.String(), "XAU/USD on 15m") {
+		t.Fatalf("expected default symbol XAU/USD in response, got %s", response.Body.String())
+	}
 }
 
 func TestSignalWithoutModelReturnsAndLogsClearError(t *testing.T) {

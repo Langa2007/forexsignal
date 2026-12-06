@@ -36,7 +36,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 func (s *Server) markets(w http.ResponseWriter, r *http.Request) {
 	// Major pairs reliably available on Alpha Vantage and TwelveData free tiers.
 	write(w, 200, []string{
-		"EUR/USD", "XAU/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
+		"XAU/USD", "EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
 		"EUR/GBP", "USD/CHF", "NZD/USD", "EUR/JPY", "GBP/JPY",
 		"USD/ZAR", "EUR/ZAR",
 	})
@@ -50,7 +50,7 @@ func (s *Server) providers(w http.ResponseWriter, r *http.Request) {
 func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	symbol := r.URL.Query().Get("symbol")
 	if symbol == "" {
-		symbol = "EUR/USD"
+		symbol = "XAU/USD"
 	}
 	tf := r.URL.Query().Get("timeframe")
 	if tf == "" {
@@ -77,7 +77,7 @@ func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 	symbol := r.URL.Query().Get("symbol")
 	if symbol == "" {
-		symbol = "EUR/USD"
+		symbol = "XAU/USD"
 	}
 	tf := r.URL.Query().Get("timeframe")
 	if tf == "" {
@@ -95,7 +95,10 @@ func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 502, "market data unavailable: "+err.Error())
 		return
 	}
-	q, _ := s.provider.Quote(symbol)
+	q, quoteErr := s.provider.Quote(symbol)
+	if quoteErr != nil {
+		log.Printf("live quote unavailable for %s: %v; displaying last candle close", symbol, quoteErr)
+	}
 	probabilityUp, err := s.models.Predict(symbol, tf, cs)
 	if err != nil {
 		log.Printf("prediction failed for %s %s: %v", symbol, tf, err)

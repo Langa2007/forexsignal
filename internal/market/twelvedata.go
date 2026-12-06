@@ -112,13 +112,14 @@ func (p *TwelveData) Quote(symbol string) (Quote, error) {
 	}
 	bid, _ := strconv.ParseFloat(v.Bid, 64)
 	ask, _ := strconv.ParseFloat(v.Ask, 64)
+	isLive := bid > 0 && ask >= bid
 	if bid == 0 || ask == 0 {
 		c, _ := strconv.ParseFloat(v.Close, 64)
 		bid = c
 		ask = c
 	}
 	t, _ := parseProviderTime(v.Datetime)
-	return Quote{Symbol: symbol, Bid: bid, Ask: ask, Time: t, Source: p.Name()}, nil
+	return Quote{Symbol: symbol, Bid: bid, Ask: ask, Time: t, Source: p.Name(), IsLive: isLive}, nil
 }
 func tdInterval(tf string) (string, error) {
 	m := map[string]string{"1m": "1min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "4h": "4h", "1d": "1day"}

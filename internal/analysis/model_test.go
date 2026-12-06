@@ -116,6 +116,38 @@ func TestGenerateUsesModelProbability(t *testing.T) {
 	}
 }
 
+func TestGenerateUsesFreshQuoteAsCurrentPrice(t *testing.T) {
+	quoteTime := time.Now().UTC()
+	signal, err := Generate("XAU/USD", "15m", "twelvedata", risingCandles(30), market.Quote{
+		Bid: 3790.4, Ask: 3790.6, Time: quoteTime, Source: "twelvedata", IsLive: true,
+	}, .46)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signal.CurrentPrice != 3790.5 || !signal.CurrentPriceIsQuote || signal.CurrentPriceSource != "twelvedata" {
+		t.Fatalf("unexpected current quote: %+v", signal)
+	}
+	if signal.Direction != "NO_TRADE" {
+		t.Fatalf("want NO_TRADE, got %q", signal.Direction)
+	}
+}
+
+func TestGenerateFallsBackWhenQuoteIsStaleOrIndicative(t *testing.T) {
+	candles := risingCandles(30)
+	for _, quote := range []market.Quote{
+		{Bid: 3790.4, Ask: 3790.6, Time: time.Now().Add(-time.Hour), Source: "twelvedata", IsLive: true},
+		{Bid: 3790.5, Ask: 3790.5, Time: time.Now(), Source: "twelvedata"},
+	} {
+		signal, err := Generate("XAU/USD", "15m", "twelvedata", candles, quote, .46)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if signal.CurrentPriceIsQuote || signal.CurrentPrice != candles[len(candles)-1].Close {
+			t.Fatalf("expected candle close fallback, got %+v", signal)
+		}
+	}
+}
+
 func writeTestModel(t *testing.T, path, symbol string) {
 	t.Helper()
 	data, err := json.Marshal(modelFile{

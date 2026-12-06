@@ -53,16 +53,19 @@ done
 [[ ! -f "web/package.json" ]] && { echo "ERROR: web/package.json not found."; exit 1; }
 [[ ! -d "web/node_modules" ]] && { echo "Run: make setup"; exit 1; }
 
-# ── Start Go backend ──────────────────────────────────────────────────────
-echo "[1/3] Starting Go backend..."
-go run ./cmd/server &
+# ── Build and start Go backend ────────────────────────────────────────────
+echo "[1/3] Building Go backend..."
+mkdir -p bin
+go build -o bin/forex-api ./cmd/server
+echo "Starting Go backend..."
+./bin/forex-api &
 API_PID=$!
 
 # ── Start Vue frontend ────────────────────────────────────────────────────
 echo "[2/3] Starting Vue frontend on port 3000..."
 (
     cd web
-    npm run dev -- --host 0.0.0.0 --port 3000 --strictPort
+    exec ./node_modules/.bin/vite
 ) &
 WEB_PID=$!
 

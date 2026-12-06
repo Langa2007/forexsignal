@@ -10,7 +10,7 @@ from sklearn.metrics import accuracy_score, precision_score, recall_score, roc_a
 from sklearn.preprocessing import StandardScaler
 from torch import nn
 
-FEATURES = ['return_1', 'return_3', 'ema_9', 'ema_21', 'rsi_14', 'range_pct']
+FEATURES = ['return_1', 'return_3', 'ema_9_dist', 'ema_21_dist', 'rsi_14', 'range_pct']
 
 
 def main():

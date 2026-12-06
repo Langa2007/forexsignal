@@ -125,7 +125,7 @@ func (p *OANDA) Quote(symbol string) (Quote, error) {
 	if e1 != nil || e2 != nil {
 		return Quote{}, errors.New("invalid OANDA quote")
 	}
-	return Quote{Symbol: symbol, Bid: bid, Ask: ask, Time: t, Source: p.Name()}, nil
+	return Quote{Symbol: symbol, Bid: bid, Ask: ask, Time: t, Source: p.Name(), IsLive: true}, nil
 }
 
 func oandaGranularity(tf string) (string, error) {

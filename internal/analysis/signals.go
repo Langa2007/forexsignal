@@ -17,6 +17,10 @@ type Signal struct {
 	Direction              string    `json:"direction"`
 	ForecastHorizon        string    `json:"forecast_horizon"`
 	PredictedUpProbability float64   `json:"predicted_up_probability"`
+	CurrentPrice           float64   `json:"current_price"`
+	CurrentPriceTimestamp  time.Time `json:"current_price_timestamp"`
+	CurrentPriceSource     string    `json:"current_price_source"`
+	CurrentPriceIsQuote    bool      `json:"current_price_is_quote"`
 	GeneratedAt            time.Time `json:"generated_at"`
 	ExpiresAt              time.Time `json:"expires_at"`
 	DataTimestamp          time.Time `json:"data_timestamp"`
@@ -87,7 +91,20 @@ func Generate(symbol, tf, source string, cs []market.Candle, quote market.Quote,
 	if direction == "NO_TRADE" {
 		riskReward = 0
 	}
-	return Signal{ID: fmt.Sprintf("%s-%d", symbol, now.UnixNano()), Symbol: symbol, Strategy: "next_candle", Timeframe: tf, ForecastHorizon: "next_candle", PredictedUpProbability: probabilityUp, Direction: direction, GeneratedAt: now, ExpiresAt: now.Add(expiry), DataTimestamp: last.Time, DataSource: source, Confidence: confidence, Entry: entry, StopLoss: sl, TakeProfit: tp, RiskReward: riskReward, RSI: rsi, EMAfast: fast, EMAslow: slow, ATR: atr, Reasons: reasons, Disclaimer: Disclaimer, Status: "prediction_only"}, nil
+	currentPrice := last.Close
+	currentPriceTimestamp := last.Time
+	currentPriceSource := source
+	currentPriceIsQuote := false
+	quoteTimestampValid := quote.IsLive && !quote.Time.IsZero() && !quote.Time.After(now.Add(time.Minute)) && now.Sub(quote.Time) <= expiry*3
+	if quoteTimestampValid && finite(quote.Bid) && finite(quote.Ask) && quote.Bid > 0 && quote.Ask >= quote.Bid {
+		currentPrice = (quote.Bid + quote.Ask) / 2
+		currentPriceTimestamp = quote.Time
+		if quote.Source != "" {
+			currentPriceSource = quote.Source
+		}
+		currentPriceIsQuote = true
+	}
+	return Signal{ID: fmt.Sprintf("%s-%d", symbol, now.UnixNano()), Symbol: symbol, Strategy: "next_candle", Timeframe: tf, ForecastHorizon: "next_candle", PredictedUpProbability: probabilityUp, CurrentPrice: currentPrice, CurrentPriceTimestamp: currentPriceTimestamp, CurrentPriceSource: currentPriceSource, CurrentPriceIsQuote: currentPriceIsQuote, Direction: direction, GeneratedAt: now, ExpiresAt: now.Add(expiry), DataTimestamp: last.Time, DataSource: source, Confidence: confidence, Entry: entry, StopLoss: sl, TakeProfit: tp, RiskReward: riskReward, RSI: rsi, EMAfast: fast, EMAslow: slow, ATR: atr, Reasons: reasons, Disclaimer: Disclaimer, Status: "prediction_only"}, nil
 }
 
 func timeframeDuration(tf string) (time.Duration, bool) {

@@ -18,6 +18,7 @@ type Quote struct {
 	Ask    float64   `json:"ask"`
 	Time   time.Time `json:"time"`
 	Source string    `json:"source"`
+	IsLive bool      `json:"-"`
 }
 type Provider interface {
 	Name() string

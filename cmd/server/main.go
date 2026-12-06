@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -40,7 +41,11 @@ func main() {
 	default: // twelvedata — full intraday, 800 req/day free
 		chain = []market.Provider{td, av}
 	}
-	provider := market.NewChain(chain...)
+	provider := market.Provider(market.NewChain(chain...))
+	if cacheTTL := envDurationSeconds("MARKET_CACHE_TTL_SECONDS", 30); cacheTTL > 0 {
+		provider = market.NewCachedProvider(provider, cacheTTL)
+		log.Printf("market cache enabled (TTL %s)", cacheTTL)
+	}
 
 	var repository store.Repository = store.NewMemory()
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" {
@@ -78,4 +83,20 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func envDurationSeconds(key string, fallbackSeconds int) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return time.Duration(fallbackSeconds) * time.Second
+	}
+	seconds, err := strconv.Atoi(raw)
+	if err != nil {
+		log.Printf("invalid %s=%q; using %ds", key, raw, fallbackSeconds)
+		return time.Duration(fallbackSeconds) * time.Second
+	}
+	if seconds <= 0 {
+		return 0
+	}
+	return time.Duration(seconds) * time.Second
 }

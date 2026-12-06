@@ -13,7 +13,7 @@ import (
 	"github.com/Langa2007/forex-signal-platform/internal/market"
 )
 
-var modelFeatures = []string{"return_1", "return_3", "ema_9", "ema_21", "rsi_14", "range_pct"}
+var modelFeatures = []string{"return_1", "return_3", "ema_9_dist", "ema_21_dist", "rsi_14", "range_pct"}
 
 type denseLayer struct {
 	Weights [][]float64 `json:"weights"`
@@ -248,11 +248,16 @@ func predictionFeatures(candles []market.Candle) ([]float64, error) {
 	}
 	last := candles[len(candles)-1]
 	rsi := RSI(closes, 14)
+	ema9 := EMA(closes, 9)
+	ema21 := EMA(closes, 21)
+	if ema9 == 0 || ema21 == 0 {
+		return nil, errors.New("invalid zero EMA in prediction features")
+	}
 	features := []float64{
 		(closes[len(closes)-1] - closes[len(closes)-2]) / closes[len(closes)-2],
 		(closes[len(closes)-1] - closes[len(closes)-4]) / closes[len(closes)-4],
-		EMA(closes, 9),
-		EMA(closes, 21),
+		(last.Close - ema9) / ema9,
+		(last.Close - ema21) / ema21,
 		rsi,
 		(last.High - last.Low) / last.Close,
 	}
