@@ -24,7 +24,7 @@ const directionClass = computed(() => {
   return 'neutral'
 })
 const isJPY = computed(() => symbol.value.includes('JPY'))
-const decimals = computed(() => isJPY.value ? 3 : 5)
+const decimals = computed(() => isJPY.value ? 3 : symbol.value === 'XAU/USD' ? 2 : 5)
 const fmt = n => Number(n || 0).toFixed(decimals.value)
 
 const lastCandle  = computed(() => candles.value.length ? candles.value[candles.value.length - 1] : null)
@@ -51,8 +51,9 @@ const signalStatus = computed(() => {
 // API helpers
 async function request(path) {
   const res = await fetch(`${API}${path}`)
-  if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`)
-  return res.json()
+  const body = await res.json()
+  if (!res.ok) throw new Error(body.error || `API ${res.status}`)
+  return body
 }
 
 async function loadPairs() {

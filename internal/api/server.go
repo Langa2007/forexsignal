@@ -2,22 +2,25 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/Langa2007/forex-signal-platform/internal/analysis"
-	"github.com/Langa2007/forex-signal-platform/internal/market"
-	"github.com/Langa2007/forex-signal-platform/internal/store"
+	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"time"
+
+	"github.com/Langa2007/forex-signal-platform/internal/analysis"
+	"github.com/Langa2007/forex-signal-platform/internal/market"
+	"github.com/Langa2007/forex-signal-platform/internal/store"
 )
 
 type Server struct {
 	provider market.Provider
 	repo     store.Repository
-	model    *analysis.Model
+	models   *analysis.ModelSet
 }
 
-func New(p market.Provider, r store.Repository, model *analysis.Model) http.Handler {
-	s := &Server{provider: p, repo: r, model: model}
+func New(p market.Provider, r store.Repository, models *analysis.ModelSet) http.Handler {
+	s := &Server{provider: p, repo: r, models: models}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/markets", s.markets)
@@ -28,12 +31,12 @@ func New(p market.Provider, r store.Repository, model *analysis.Model) http.Hand
 	return cors(mux)
 }
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"status": "ok", "prediction_model_loaded": s.model != nil, "time": time.Now().UTC()})
+	write(w, 200, map[string]any{"status": "ok", "prediction_model_count": s.models.Count(), "time": time.Now().UTC()})
 }
 func (s *Server) markets(w http.ResponseWriter, r *http.Request) {
 	// Major pairs reliably available on Alpha Vantage and TwelveData free tiers.
 	write(w, 200, []string{
-		"EUR/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
+		"EUR/USD", "XAU/USD", "GBP/USD", "USD/JPY", "AUD/USD", "USD/CAD",
 		"EUR/GBP", "USD/CHF", "NZD/USD", "EUR/JPY", "GBP/JPY",
 		"USD/ZAR", "EUR/ZAR",
 	})
@@ -71,10 +74,6 @@ func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
-	if s.model == nil {
-		writeError(w, http.StatusServiceUnavailable, "prediction model unavailable; train a model and configure MODEL_PATH")
-		return
-	}
 	symbol := r.URL.Query().Get("symbol")
 	if symbol == "" {
 		symbol = "EUR/USD"
@@ -83,14 +82,21 @@ func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 	if tf == "" {
 		tf = "15m"
 	}
+	if !s.models.HasModel(symbol, tf) {
+		err := fmt.Errorf("no trained prediction model available for %s on %s; select a pair/timeframe with a trained model or train one", symbol, tf)
+		log.Printf("prediction unavailable: %v", err)
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	cs, err := s.provider.Candles(symbol, tf, 200)
 	if err != nil {
 		writeError(w, 502, "market data unavailable: "+err.Error())
 		return
 	}
 	q, _ := s.provider.Quote(symbol)
-	probabilityUp, err := s.model.Predict(symbol, tf, cs)
+	probabilityUp, err := s.models.Predict(symbol, tf, cs)
 	if err != nil {
+		log.Printf("prediction failed for %s %s: %v", symbol, tf, err)
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}

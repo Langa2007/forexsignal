@@ -20,7 +20,7 @@ python python/train.py --input python/features.csv --symbol EUR/USD --timeframe 
   --epochs 30 --out python/model.pt --json-out python/model.json
 ```
 
-The exported JSON model is loaded by the Go API when `MODEL_PATH` points to it (default: `python/model.json` from the repository root). Its forecast is for the next candle. The output probability is an uncalibrated research estimate, not a trading recommendation. Do chronological walk-forward validation, cost-aware labels and calibration before relying on model output. Do not randomly shuffle time-series rows.
+The Go API loads all JSON model artifacts in the `MODEL_PATH` directory (default: `python/`). Keep the separately trained pair/timeframe models in that directory; each artifact is matched by its embedded pair and timeframe. Its forecast is for the next candle. The output probability is an uncalibrated research estimate, not a trading recommendation. Do chronological walk-forward validation, cost-aware labels and calibration before relying on model output. Do not randomly shuffle time-series rows.
 
 Simple cost-assumption baseline backtest:
 

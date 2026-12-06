@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"path/filepath"
+	"sort"
+	"strings"
 
 	"github.com/Langa2007/forex-signal-platform/internal/market"
 )
@@ -33,6 +36,94 @@ type Model struct {
 	scalerMean  []float64
 	scalerScale []float64
 	layers      []denseLayer
+}
+
+type ModelSet struct {
+	byKey map[string]*Model
+}
+
+func LoadModels(path string) (*ModelSet, []error) {
+	models := &ModelSet{byKey: map[string]*Model{}}
+	info, err := os.Stat(path)
+	if err != nil {
+		return models, []error{fmt.Errorf("inspect prediction model path %q: %w", path, err)}
+	}
+
+	var paths []string
+	if info.IsDir() {
+		paths, err = filepath.Glob(filepath.Join(path, "*.json"))
+		if err != nil {
+			return models, []error{fmt.Errorf("find prediction models in %q: %w", path, err)}
+		}
+	} else {
+		paths = []string{path}
+		siblings, globErr := filepath.Glob(filepath.Join(filepath.Dir(path), "model*.json"))
+		if globErr != nil {
+			return models, []error{fmt.Errorf("find prediction model siblings for %q: %w", path, globErr)}
+		}
+		paths = append(paths, siblings...)
+	}
+
+	paths = uniqueSorted(paths)
+	var loadErrors []error
+	for _, modelPath := range paths {
+		model, err := LoadModel(modelPath)
+		if err != nil {
+			loadErrors = append(loadErrors, err)
+			continue
+		}
+		key := modelKey(model.symbol, model.timeframe)
+		if _, exists := models.byKey[key]; exists {
+			loadErrors = append(loadErrors, fmt.Errorf("duplicate prediction model for %s %s at %q", model.symbol, model.timeframe, modelPath))
+			continue
+		}
+		models.byKey[key] = model
+	}
+	if len(paths) == 0 {
+		loadErrors = append(loadErrors, fmt.Errorf("no JSON prediction models found at %q", path))
+	}
+	return models, loadErrors
+}
+
+func (s *ModelSet) Count() int {
+	if s == nil {
+		return 0
+	}
+	return len(s.byKey)
+}
+
+func (s *ModelSet) HasModel(symbol, timeframe string) bool {
+	if s == nil {
+		return false
+	}
+	_, ok := s.byKey[modelKey(symbol, timeframe)]
+	return ok
+}
+
+func (s *ModelSet) Predict(symbol, timeframe string, candles []market.Candle) (float64, error) {
+	if s == nil {
+		return 0, errors.New("no prediction models are loaded")
+	}
+	model, ok := s.byKey[modelKey(symbol, timeframe)]
+	if !ok {
+		return 0, fmt.Errorf("no trained prediction model available for %s on %s", symbol, timeframe)
+	}
+	return model.Predict(symbol, timeframe, candles)
+}
+
+func modelKey(symbol, timeframe string) string {
+	return strings.ToUpper(strings.TrimSpace(symbol)) + "|" + timeframe
+}
+
+func uniqueSorted(paths []string) []string {
+	sort.Strings(paths)
+	unique := paths[:0]
+	for _, path := range paths {
+		if len(unique) == 0 || unique[len(unique)-1] != path {
+			unique = append(unique, path)
+		}
+	}
+	return unique
 }
 
 func LoadModel(path string) (*Model, error) {
@@ -106,7 +197,7 @@ func (m *Model) Predict(symbol, timeframe string, candles []market.Candle) (floa
 	if m == nil {
 		return 0, errors.New("prediction model is not loaded")
 	}
-	if symbol != m.symbol || timeframe != m.timeframe {
+	if modelKey(symbol, timeframe) != modelKey(m.symbol, m.timeframe) {
 		return 0, fmt.Errorf("loaded model supports %s %s only; requested %s %s", m.symbol, m.timeframe, symbol, timeframe)
 	}
 	features, err := predictionFeatures(candles)

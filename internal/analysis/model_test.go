@@ -78,6 +78,31 @@ func TestLoadModelRejectsFeatureMismatch(t *testing.T) {
 	}
 }
 
+func TestLoadModelsDiscoversSiblingModels(t *testing.T) {
+	dir := t.TempDir()
+	for _, symbol := range []string{"EUR/USD", "XAU/USD"} {
+		filename := "model.json"
+		if symbol == "XAU/USD" {
+			filename = "model_XAUUSD_15m.json"
+		}
+		writeTestModel(t, filepath.Join(dir, filename), symbol)
+	}
+
+	models, errs := LoadModels(filepath.Join(dir, "model.json"))
+	if len(errs) != 0 {
+		t.Fatalf("unexpected model load errors: %v", errs)
+	}
+	if models.Count() != 2 {
+		t.Fatalf("want 2 models, got %d", models.Count())
+	}
+	if !models.HasModel("EUR/USD", "15m") || !models.HasModel("XAU/USD", "15m") {
+		t.Fatal("expected EUR/USD and XAU/USD models to load")
+	}
+	if models.HasModel("GBP/USD", "15m") {
+		t.Fatal("unexpected GBP/USD model")
+	}
+}
+
 func TestGenerateUsesModelProbability(t *testing.T) {
 	signal, err := Generate("EUR/USD", "15m", "test", risingCandles(30), market.Quote{}, .7)
 	if err != nil {
@@ -88,6 +113,25 @@ func TestGenerateUsesModelProbability(t *testing.T) {
 	}
 	if signal.Status != "prediction_only" {
 		t.Fatalf("want prediction_only status, got %q", signal.Status)
+	}
+}
+
+func writeTestModel(t *testing.T, path, symbol string) {
+	t.Helper()
+	data, err := json.Marshal(modelFile{
+		Version:     1,
+		Symbol:      symbol,
+		Timeframe:   "15m",
+		Features:    modelFeatures,
+		ScalerMean:  make([]float64, len(modelFeatures)),
+		ScalerScale: ones(len(modelFeatures)),
+		Layers:      []denseLayer{{Weights: [][]float64{make([]float64, len(modelFeatures))}, Bias: []float64{0}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
 	}
 }
 

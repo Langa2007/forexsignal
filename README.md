@@ -59,7 +59,7 @@ Every prediction includes the model's estimated probability that the next candle
 
 ## Train and load a prediction model
 
-The Go API requires a trained model artifact for `/api/v1/signals`; without one it returns HTTP 503 rather than silently reverting to indicator rules. The training data must represent one pair and timeframe, and the API only accepts predictions for that exact combination.
+The Go API loads model JSON files from `MODEL_PATH` (the `python/` directory by default). It loads each JSON model in that directory, or when configured to a file, also discovers sibling `model*.json` files. When the EUR/USD and XAU/USD 15m model artifacts are present, both are loaded; each model only predicts its own pair/timeframe. Selecting a pair/timeframe with no model returns a clear API error and writes a server log entry instead of silently reverting to indicator rules.
 
 ```bash
 python python/fetch_dataset.py --symbol EUR/USD --timeframe 15m --count 5000 \
@@ -67,10 +67,10 @@ python python/fetch_dataset.py --symbol EUR/USD --timeframe 15m --count 5000 \
 python python/dataset.py --input python/candles_EURUSD_15m.csv --output python/features.csv
 python python/train.py --input python/features.csv --symbol EUR/USD --timeframe 15m \
   --out python/model.pt --json-out python/model.json
-# Set MODEL_PATH=python/model.json, then start/restart the API.
+# Set MODEL_PATH=python, then start/restart the API.
 ```
 
-Train separate models for each pair/timeframe you need. Use walk-forward, out-of-sample evaluation and probability calibration before relying on forecasts. The displayed probability is a raw model estimate, not a calibrated chance of success.
+Train separate models for each pair/timeframe you need; save them as JSON files in `python/` (or the configured `MODEL_PATH` directory), then restart the API. Use walk-forward, out-of-sample evaluation and probability calibration before relying on forecasts. The displayed probability is a raw model estimate, not a calibrated chance of success.
 
 ## Signal accuracy and future execution
 
