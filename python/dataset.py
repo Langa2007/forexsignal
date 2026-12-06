@@ -12,7 +12,9 @@ def build(path):
     df['ema_9']=df.close.ewm(span=9,adjust=False).mean()
     df['ema_21']=df.close.ewm(span=21,adjust=False).mean()
     delta=df.close.diff();gain=delta.clip(lower=0).rolling(14).mean();loss=(-delta.clip(upper=0)).rolling(14).mean()
-    rs=gain/(loss.replace(0,np.nan));df['rsi_14']=100-(100/(1+rs))
+    rs=gain/loss.replace(0,np.nan);df['rsi_14']=100-(100/(1+rs))
+    df.loc[(loss == 0) & (gain > 0),'rsi_14']=100
+    df.loc[(loss == 0) & (gain == 0),'rsi_14']=50
     df['range_pct']=(df.high-df.low)/df.close
     df['target_up']=(df.close.shift(-1)>df.close).astype(int)
     features=['return_1','return_3','ema_9','ema_21','rsi_14','range_pct']

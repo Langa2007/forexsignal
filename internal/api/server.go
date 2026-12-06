@@ -13,10 +13,11 @@ import (
 type Server struct {
 	provider market.Provider
 	repo     store.Repository
+	model    *analysis.Model
 }
 
-func New(p market.Provider, r store.Repository) http.Handler {
-	s := &Server{provider: p, repo: r}
+func New(p market.Provider, r store.Repository, model *analysis.Model) http.Handler {
+	s := &Server{provider: p, repo: r, model: model}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /api/v1/markets", s.markets)
@@ -27,7 +28,7 @@ func New(p market.Provider, r store.Repository) http.Handler {
 	return cors(mux)
 }
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	write(w, 200, map[string]any{"status": "ok", "time": time.Now().UTC()})
+	write(w, 200, map[string]any{"status": "ok", "prediction_model_loaded": s.model != nil, "time": time.Now().UTC()})
 }
 func (s *Server) markets(w http.ResponseWriter, r *http.Request) {
 	// Major pairs reliably available on Alpha Vantage and TwelveData free tiers.
@@ -70,13 +71,13 @@ func (s *Server) market(w http.ResponseWriter, r *http.Request) {
 	})
 }
 func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
+	if s.model == nil {
+		writeError(w, http.StatusServiceUnavailable, "prediction model unavailable; train a model and configure MODEL_PATH")
+		return
+	}
 	symbol := r.URL.Query().Get("symbol")
 	if symbol == "" {
 		symbol = "EUR/USD"
-	}
-	strategy := r.URL.Query().Get("strategy")
-	if strategy == "" {
-		strategy = "day"
 	}
 	tf := r.URL.Query().Get("timeframe")
 	if tf == "" {
@@ -88,7 +89,12 @@ func (s *Server) signal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, _ := s.provider.Quote(symbol)
-	sig, err := analysis.Generate(symbol, strategy, tf, s.provider.Name(), cs, q)
+	probabilityUp, err := s.model.Predict(symbol, tf, cs)
+	if err != nil {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	sig, err := analysis.Generate(symbol, tf, s.provider.Name(), cs, q, probabilityUp)
 	if err != nil {
 		writeError(w, 400, err.Error())
 		return

@@ -13,6 +13,9 @@ web/dist/
 .venv/
 __pycache__/
 *.pyc
+python/model.pt
+python/model.json
+python/features.csv
 # data
 data/
 models/

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Langa2007/forex-signal-platform/internal/analysis"
 	"github.com/Langa2007/forex-signal-platform/internal/api"
 	"github.com/Langa2007/forex-signal-platform/internal/market"
 	"github.com/Langa2007/forex-signal-platform/internal/store"
@@ -50,7 +51,12 @@ func main() {
 			log.Printf("PostgreSQL unavailable; using memory store: %v", err)
 		}
 	}
-	handler := api.New(provider, repository)
+	modelPath := env("MODEL_PATH", "python/model.json")
+	model, err := analysis.LoadModel(modelPath)
+	if err != nil {
+		log.Printf("prediction model unavailable: %v; signal endpoint will return an error until a compatible model is installed", err)
+	}
+	handler := api.New(provider, repository, model)
 	server := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

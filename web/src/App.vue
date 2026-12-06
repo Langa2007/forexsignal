@@ -5,7 +5,6 @@ const API = import.meta.env.VITE_API_BASE || 'http://localhost:8080'
 
 // State
 const symbol    = ref('EUR/USD')
-const strategy  = ref('day')
 const timeframe = ref('15m')
 const signal    = ref(null)
 const candles   = ref([])
@@ -18,7 +17,12 @@ const providerName = ref('')
 let   pollTimer = null
 
 // Derived
-const directionClass = computed(() => signal.value?.direction?.toLowerCase() || 'neutral')
+const directionClass = computed(() => {
+  const direction = signal.value?.direction
+  if (direction === 'UP') return 'up'
+  if (direction === 'DOWN') return 'down'
+  return 'neutral'
+})
 const isJPY = computed(() => symbol.value.includes('JPY'))
 const decimals = computed(() => isJPY.value ? 3 : 5)
 const fmt = n => Number(n || 0).toFixed(decimals.value)
@@ -36,7 +40,7 @@ const chartMin = computed(() => chartCandles.value.length ? Math.min(...chartCan
 const chartMax = computed(() => chartCandles.value.length ? Math.max(...chartCandles.value.map(x => x.high)) : 1)
 const chartSpan = computed(() => Math.max(chartMax.value - chartMin.value, 0.000001))
 
-const confidencePct = computed(() => Math.round((signal.value?.confidence_score || 0) * 100))
+const confidencePct = computed(() => Math.round((signal.value?.predicted_up_probability || 0) * 100))
 const signalStatus = computed(() => {
   const s = signal.value?.status
   if (s === 'stale_data') return 'STALE DATA'
@@ -71,7 +75,7 @@ async function refresh() {
   try {
     const [m, s, h] = await Promise.all([
       request(`/api/v1/market?symbol=${encodeURIComponent(symbol.value)}&timeframe=${timeframe.value}&limit=120`),
-      request(`/api/v1/signals?symbol=${encodeURIComponent(symbol.value)}&strategy=${strategy.value}&timeframe=${timeframe.value}`),
+      request(`/api/v1/signals?symbol=${encodeURIComponent(symbol.value)}&timeframe=${timeframe.value}`),
       request('/api/v1/signals/latest?limit=14'),
     ])
     candles.value = m.candles || []
@@ -133,13 +137,6 @@ onUnmounted(() => clearInterval(pollTimer))
           <option v-for="p in pairs" :key="p">{{ p }}</option>
         </select>
       </label>
-      <label>Strategy
-        <select v-model="strategy" @change="refresh">
-          <option value="scalp">Scalping</option>
-          <option value="day">Day trading</option>
-          <option value="swing">Swing trading</option>
-        </select>
-      </label>
       <label>Timeframe
         <select v-model="timeframe" @change="onTimeframeChange">
           <option value="1m">1 min</option>
@@ -170,7 +167,7 @@ onUnmounted(() => clearInterval(pollTimer))
       <article class="panel signal-card">
         <div class="section-head">
           <div>
-            <p class="eyebrow">SIGNAL</p>
+            <p class="eyebrow">NEXT-CANDLE PREDICTION</p>
             <h2>{{ symbol }}</h2>
           </div>
           <span class="badge" :class="directionClass">{{ signal?.direction || 'WAIT' }}</span>
@@ -178,7 +175,7 @@ onUnmounted(() => clearInterval(pollTimer))
 
         <div class="signal-main">
           <div class="conf-block">
-            <small>Confidence</small>
+            <small>P(up next candle)</small>
             <div class="confidence">
               {{ confidencePct }}<span>%</span>
             </div>
@@ -188,7 +185,7 @@ onUnmounted(() => clearInterval(pollTimer))
           </div>
           <div class="signal-note">
             <span class="status-tag" :class="signal?.status">{{ signalStatus }}</span>
-            <p>{{ signal?.analysis?.[0] || 'Waiting for analysis…' }}</p>
+            <p>{{ signal?.analysis?.[0] || 'Waiting for prediction…' }}</p>
           </div>
         </div>
 
@@ -201,7 +198,7 @@ onUnmounted(() => clearInterval(pollTimer))
 
         <div class="warning">
           <b>NOT FINANCIAL ADVICE</b>
-          <p>{{ signal?.dyor_disclaimer || 'This is a research tool. Signals are rule-based and not guaranteed. Always apply your own analysis before trading.' }}</p>
+          <p>{{ signal?.dyor_disclaimer || 'This is a research tool. Model probabilities are not calibrated or guaranteed. Always apply your own analysis before trading.' }}</p>
         </div>
       </article>
 
@@ -249,7 +246,7 @@ onUnmounted(() => clearInterval(pollTimer))
       <div class="section-head">
         <div>
           <p class="eyebrow">SIGNAL LOG</p>
-          <h2>Recent analysis</h2>
+          <h2>Recent predictions</h2>
         </div>
         <span class="muted">PostgreSQL · last 14</span>
       </div>
@@ -258,9 +255,9 @@ onUnmounted(() => clearInterval(pollTimer))
           <thead>
             <tr>
               <th>PAIR</th>
-              <th>STRATEGY</th>
-              <th>DIRECTION</th>
-              <th>CONF</th>
+              <th>HORIZON</th>
+              <th>FORECAST</th>
+              <th>P(UP)</th>
               <th>SOURCE</th>
               <th>TIME</th>
             </tr>
@@ -268,9 +265,9 @@ onUnmounted(() => clearInterval(pollTimer))
           <tbody>
             <tr v-for="item in history" :key="item.id">
               <td>{{ item.symbol }}</td>
-              <td>{{ item.strategy }}</td>
+              <td>{{ item.forecast_horizon?.replace('_', ' ') || 'next candle' }}</td>
               <td><span class="badge" :class="item.direction.toLowerCase()">{{ item.direction }}</span></td>
-              <td>{{ Math.round(item.confidence_score * 100) }}%</td>
+              <td>{{ Math.round(item.predicted_up_probability * 100) }}%</td>
               <td>{{ item.data_source }}</td>
               <td>{{ new Date(item.generated_at).toLocaleTimeString() }}</td>
             </tr>
